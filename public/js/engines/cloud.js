@@ -3,9 +3,14 @@
 import { egressFetch } from '../privacy.js';
 import { normalizeScene } from '../shared/prompts.js';
 
+const PASSCODE_KEY = 'storyforge.passcode';
+export function getPasscode() { try { return localStorage.getItem(PASSCODE_KEY) ?? ''; } catch { return ''; } }
+export function setPasscode(v) { try { localStorage.setItem(PASSCODE_KEY, v.trim()); } catch { /* private mode */ } }
+const authHeaders = () => (getPasscode() ? { 'x-storyforge-passcode': getPasscode() } : {});
+
 export async function cloudStatus() {
   try {
-    const r = await fetch('/api/cloud/status');
+    const r = await fetch('/api/cloud/status', { headers: authHeaders() });
     if (!r.ok) throw new Error();
     return await r.json();
   } catch {
@@ -14,7 +19,7 @@ export async function cloudStatus() {
 }
 
 async function* ndjson(response) {
-  if (!response.ok && response.headers.get('content-type')?.includes('json')) {
+  if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error ?? `HTTP ${response.status}`);
   }
@@ -36,7 +41,7 @@ async function* ndjson(response) {
 async function* streamTask(what, path, payload, signal) {
   const res = await egressFetch(what, path, {
     method: 'POST', signal,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
   });
   for await (const msg of ndjson(res)) {
@@ -57,7 +62,7 @@ export const cloudEngine = {
   },
   async scene(story, signal) {
     const res = await egressFetch('Scene (cloud)', '/api/cloud/scene', {
-      method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ story }),
+      method: 'POST', signal, headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ story }),
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);

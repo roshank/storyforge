@@ -1,6 +1,6 @@
 import { LANGUAGES, countWords, heuristicScene } from './shared/prompts.js';
 import { createOnDeviceEngine, onDeviceCapabilities } from './engines/ondevice.js';
-import { cloudEngine, cloudStatus } from './engines/cloud.js';
+import { cloudEngine, cloudStatus, getPasscode, setPasscode } from './engines/cloud.js';
 import { onLedgerChange, ledger } from './privacy.js';
 import { recognitionMode, installOnDeviceRecognition, listen, speakSegments, pickVoice } from './speech.js';
 import { WonderWorld } from './world/renderer.js';
@@ -12,7 +12,13 @@ const $ = (sel, root = document) => root.querySelector(sel);
 
 const PREFS_KEY = 'storyforge.prefs.v1';
 const SHELF_KEY = 'storyforge.shelf.v1';
-const prefs = { engine: 'ondevice', lang: 'es', age: 5, length: 'short', rate: 0.9, allowCloudSpeech: false, ...load(PREFS_KEY, {}) };
+const canRunOnDevice = 'LanguageModel' in globalThis;
+// Phones and other browsers without Gemini Nano default to the cloud storyteller
+// and the browser's speech services; on capable desktops everything starts local.
+const prefs = {
+  engine: canRunOnDevice ? 'ondevice' : 'cloud', lang: 'es', age: 5, length: 'short', rate: 0.9,
+  allowCloudSpeech: !canRunOnDevice, ...load(PREFS_KEY, {}),
+};
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
 function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } }
 const savePrefs = () => save(PREFS_KEY, prefs);
@@ -37,6 +43,9 @@ $('#length').value = prefs.length;
 $(`input[name="engine"][value="${prefs.engine}"]`).checked = true;
 $('#rate').value = prefs.rate; $('#rate-out').value = prefs.rate;
 $('#allow-cloud-speech').checked = prefs.allowCloudSpeech;
+$('#passcode').value = getPasscode();
+$('#passcode').onchange = (e) => { setPasscode(e.target.value); refreshCaps(); };
+if (!canRunOnDevice) $('#prepare-btn').hidden = true;
 
 $('#ideas').replaceChildren(...IDEAS.map((idea) => {
   const b = document.createElement('button');
@@ -92,7 +101,7 @@ const PILL = {
   available: ['good', 'Ready'], ondevice: ['good', 'On-device'], downloadable: ['warn', 'Needs download'],
   'ondevice-downloadable': ['warn', 'Needs download'], downloading: ['warn', 'Downloading'],
   unavailable: ['bad', 'Not on this device'], unsupported: ['bad', 'Not in this browser'],
-  'cloud-only': ['cloud', 'Cloud only'], cloud: ['cloud', 'Configured'], missing: ['bad', 'No API key'],
+  'cloud-only': ['cloud', 'Cloud only'], cloud: ['cloud', 'Ready'], missing: ['bad', 'No API key'], locked: ['warn', 'Needs passcode'],
 };
 let speechMode = 'unsupported';
 
@@ -100,8 +109,8 @@ async function refreshCaps() {
   const target = langSel.value;
   const [caps, sMode, cloud, voice, trVoice] = await Promise.all([
     onDeviceCapabilities(target), recognitionMode('en-US'), cloudStatus(),
-    'speechSynthesis' in window ? pickVoice('en-US') : null,
-    target && 'speechSynthesis' in window ? pickVoice(LANGUAGES.find((l) => l.code === target).bcp47) : null,
+    'speechSynthesis' in window ? pickVoice('en-US', { allowNetwork: prefs.allowCloudSpeech }) : null,
+    target && 'speechSynthesis' in window ? pickVoice(LANGUAGES.find((l) => l.code === target).bcp47, { allowNetwork: prefs.allowCloudSpeech }) : null,
   ]);
   speechMode = sMode;
   const gpu = navigator.gpu ? !!(await navigator.gpu.requestAdapter().catch(() => null)) : false;
@@ -111,11 +120,14 @@ async function refreshCaps() {
       caps.summarizer === 'unsupported' ? 'Falls back to the Prompt API' : ''],
     ['Translation', target ? `Translator API · en → ${target}` : 'Translator API (pick a language)', target ? caps.translator : 'unsupported'],
     ['Listening', 'Web Speech recognition', sMode, sMode === 'cloud-only' ? (prefs.allowCloudSpeech ? 'Allowed in Settings: audio goes to the browser vendor' : 'Mic disabled to keep audio local; typing works') : ''],
-    ['Reading aloud', 'speechSynthesis, local voices', voice ? 'available' : 'unavailable',
-      [voice?.name, target ? (trVoice ? trVoice.name : `no local ${target} voice`) : ''].filter(Boolean).join(' · ')],
+    ['Reading aloud', prefs.allowCloudSpeech ? 'speechSynthesis' : 'speechSynthesis, local voices', voice ? 'available' : 'unavailable',
+      [voice && `${voice.name}${voice.localService ? '' : ' (network)'}`, target ? (trVoice ? trVoice.name : `no ${target} voice`) : ''].filter(Boolean).join(' · ')],
     ['Wonder World', 'WebGPU', gpu ? 'available' : 'unavailable', gpu ? '' : 'Uses a simple 2D fallback'],
-    ['Cloud engine', cloud.model ? `Claude (${cloud.model}) via local server` : 'Local server', cloud.configured ? 'cloud' : 'missing',
-      cloud.unreachable ? 'Server not reachable' : ''],
+    ['Cloud engine', cloud.model ? `Claude (${cloud.model})` : 'Server',
+      !cloud.configured ? 'missing' : cloud.authorized ? 'cloud' : 'locked',
+      cloud.unreachable ? 'Server not reachable'
+        : !cloud.authorized && cloud.passcodeRequired ? 'Enter the family passcode in Settings ⚙️'
+        : cloud.usedToday != null ? `${cloud.usedToday} of ${cloud.dailyLimit} stories used today` : ''],
   ];
   $('#caps-body').replaceChildren(...rows.map(([name, api, status, note]) => {
     const tr = document.createElement('tr');
@@ -128,9 +140,12 @@ async function refreshCaps() {
     return tr;
   }));
   const ready = caps.prompt === 'available';
-  $('#caps-summary').textContent = ready ? '· on-device storyteller ready' : `· on-device storyteller: ${PILL[caps.prompt]?.[1] ?? caps.prompt}`;
+  $('#caps-summary').textContent = ready ? '· on-device storyteller ready'
+    : caps.prompt === 'unsupported' ? '· this browser uses the cloud storyteller'
+    : `· on-device storyteller: ${PILL[caps.prompt]?.[1] ?? caps.prompt}`;
   if (!ready && caps.prompt !== 'unsupported') $('#caps').open = true;
   if (caps.prompt === 'unsupported' && prefs.engine === 'ondevice') $('#caps').open = true;
+  if (cloud.passcodeRequired && !cloud.authorized && prefs.engine !== 'ondevice') $('#caps').open = true;
 }
 
 $('#prepare-btn').onclick = async () => {
@@ -264,6 +279,7 @@ class Panel {
     btn.textContent = '⏹ Stop reading';
     this.reading = speakSegments(segs, {
       rate: prefs.rate,
+      allowNetwork: prefs.allowCloudSpeech,
       onSegment: (k) => {
         this.storyEl.querySelectorAll('.speaking').forEach((n) => n.classList.remove('speaking'));
         const target = this.storyEl.querySelector(`.para[data-i="${segs[k].i}"]`);

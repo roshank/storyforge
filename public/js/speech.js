@@ -87,28 +87,31 @@ function voices() {
   return voicesReady;
 }
 
-export async function pickVoice(bcp47) {
+export async function pickVoice(bcp47, { allowNetwork = false } = {}) {
   const all = await voices();
   const base = bcp47.split('-')[0].toLowerCase();
   const matches = all.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(base));
   // Local voices keep the story on the device; network voices send text to a server.
   return matches.find((v) => v.localService && v.lang.toLowerCase() === bcp47.toLowerCase())
     ?? matches.find((v) => v.localService)
-    ?? null;
+    ?? (allowNetwork ? matches.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ?? matches[0] ?? null : null);
 }
 
 /**
  * Speak a list of {text, lang} segments in order. Returns a controller.
  * onSegment(index) fires as each segment starts so the UI can highlight it.
  */
-export function speakSegments(segments, { rate = 0.9, onSegment, onEnd } = {}) {
+export function speakSegments(segments, { rate = 0.9, allowNetwork = false, onSegment, onEnd } = {}) {
   speechSynthesis.cancel();
+  // iOS only lets speech start inside the tap handler: queue a silent utterance now.
+  speechSynthesis.speak(new SpeechSynthesisUtterance(''));
   let cancelled = false;
   (async () => {
     for (let i = 0; i < segments.length && !cancelled; i++) {
       const { text, lang } = segments[i];
-      const voice = await pickVoice(lang);
-      if (!voice) continue; // no local voice for this language: skip rather than leak text
+      const voice = await pickVoice(lang, { allowNetwork });
+      if (!voice) continue; // no allowed voice for this language: skip rather than leak text
+      if (!voice.localService) recordEgress(`Read-aloud text (network voice: ${voice.name})`, new TextEncoder().encode(text).length);
       await new Promise((resolve) => {
         const u = new SpeechSynthesisUtterance(text);
         u.voice = voice;

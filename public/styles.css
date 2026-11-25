@@ -35,7 +35,7 @@ button { cursor: pointer; }
   display: flex; align-items: center; gap: 12px; padding: 12px 16px;
   position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); background: #0f123099; border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 800; font-size: 1.15rem; margin-right: auto; }
+.brand { font-weight: 800; font-size: 1.15rem; margin-right: auto; white-space: nowrap; }
 .moon { display: inline-block; animation: sway 6s ease-in-out infinite; }
 @keyframes sway { 50% { transform: rotate(-12deg); } }
 .privacy-badge {
@@ -66,6 +66,7 @@ button { cursor: pointer; }
 .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-top: 8px; }
 .field { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); }
 .field select, .field input[type="range"] { min-width: 140px; }
+#passcode { background: #0b0e27; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 1rem; }
 select { background: #0b0e27; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
 .segmented { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .segmented legend { font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; padding: 0; }
@@ -137,3 +138,17 @@ dialog menu { display: flex; justify-content: end; margin: 0; padding: 0; }
 #ledger-list { padding-left: 18px; max-height: 40vh; overflow: auto; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+@media (max-width: 640px) {
+  main { padding: 12px; gap: 12px; }
+  .card { padding: 14px; }
+  .topbar { padding: 10px 12px; gap: 8px; }
+  .privacy-badge { font-size: 0.78rem; padding: 5px 10px; }
+  .premise-row textarea { font-size: 16px; } /* avoids iOS zoom-on-focus */
+  .mic { width: 56px; }
+  .controls { gap: 12px; }
+  .controls .field { flex: 1 1 40%; }
+  .field select, .field input[type="range"] { min-width: 0; width: 100%; }
+  .actions .primary { flex: 1; }
+  .story { font-size: 1.05rem; }
+}

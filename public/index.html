@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1230">
   <title>Story Forge</title>
   <meta name="description" content="A bedtime story workshop that runs on your device: speak an idea, get a story, hear it read aloud.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
@@ -100,11 +101,13 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Settings</h2>
+      <label class="field">Family passcode (for the cloud storyteller)
+        <input type="password" id="passcode" autocomplete="current-password" placeholder="Ask the grown-up who set this up"></label>
       <label class="check"><input type="checkbox" id="allow-cloud-speech">
-        Allow the browser's cloud speech service when on-device speech recognition isn't available (sends audio off the device)</label>
+        Allow the browser's cloud speech services when on-device ones aren't available (the mic sends audio, and network voices send the story text, off the device)</label>
       <label class="field">Reading speed <output id="rate-out">0.9</output>
         <input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="0.9"></label>
-      <p class="hint">Only voices installed on this device are used for reading aloud.</p>
+      <p class="hint">Without that setting, only voices installed on this device read aloud.</p>
       <menu><button value="close" class="primary">Done</button></menu>
     </form>
   </dialog>
