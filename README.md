@@ -36,6 +36,23 @@ ANTHROPIC_API_KEY=sk-ant-... npm start
 
 Optional: `STORYFORGE_CLOUD_MODEL` (default `claude-opus-5-5`) and `STORYFORGE_CLOUD_EFFORT` (default `low`, which keeps latency down for short stories). The key stays on the server; the browser only calls `/api/cloud/*`, which builds prompts server-side.
 
+## Hosting on Netlify (and using it on a phone)
+
+The repo deploys as-is: `public/` is the site and `netlify/functions/cloud.mts` serves the cloud API at `/api/cloud/*`, reusing `lib/cloud-api.js`.
+
+Set these environment variables on the Netlify project (scope: Functions), then redeploy:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | yes | Your Claude API key. Mark it as a secret. |
+| `STORYFORGE_PASSCODE` | yes | Family passcode. Cloud mode stays locked until it's set. Enter it in the app under Settings ⚙️. |
+| `STORYFORGE_DAILY_LIMIT` | no | Cloud stories per day across everyone (default 50, resets at midnight UTC). |
+| `STORYFORGE_CLOUD_MODEL`, `STORYFORGE_CLOUD_EFFORT` | no | Same as for the local server. |
+
+The daily cap is counted with Netlify Blobs (store `storyforge-usage`), and each visitor is also rate-limited to 30 cloud calls a minute.
+
+**On a phone** the on-device storyteller isn't available (Chrome's built-in Gemini Nano runs on desktop only, and iPhone browsers don't have these APIs). The app detects this and switches to the cloud storyteller and the browser's speech services, and the privacy badge records each request that leaves the device. To get an app icon, use "Add to Home Screen".
+
 ## Turning on the on-device pieces
 
 Open **Engine check** in the app; it reports what this browser has. Then press **Download on-device models** (the browser downloads model weights once; no story data is involved).
